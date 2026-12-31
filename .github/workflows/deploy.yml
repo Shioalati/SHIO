@@ -1,0 +1,61 @@
+name: Deploy SHIO
+on:
+  push:
+    branches: [main]
+    paths: ['frontend/**', '.github/workflows/deploy.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shio-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build and check
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          test -s dist/index.html
+      - name: Publish over SSH
+        env:
+          HOST: ${{ secrets.SHIO_HOST }}
+          PORT: ${{ vars.SHIO_PORT || '22' }}
+          KEY: ${{ secrets.SHIO_KEY }}
+          KNOWN: ${{ secrets.SHIO_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${HOST:?Missing SHIO_HOST}" "${KEY:?Missing SHIO_KEY}" "${KNOWN:?Missing SHIO_KNOWN_HOSTS}"
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -f "$tmp/key" "$tmp/hosts"' EXIT
+          printf '%s\n' "$KEY" | tr -d '\r' > "$tmp/key"
+          printf '%s\n' "$KNOWN" > "$tmp/hosts"
+          id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          tar -C frontend/dist -czf - . | ssh -T -p "$PORT" -i "$tmp/key" \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/hosts" \
+            "shio@$HOST" "set -eu
+              umask 022
+              cd /var/www/shio
+              mkdir releases/$id
+              tar -xzf - --no-same-owner -C releases/$id
+              test -s releases/$id/index.html
+              ln -s releases/$id next-$id
+              mv -Tf next-$id current"
