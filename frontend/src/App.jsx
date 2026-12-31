@@ -87,7 +87,7 @@ export default function App() {
           项目近况 <span aria-hidden="true">↗</span>
         </button>
       </main>
-      <footer><span>© SHIO</span><span>v0.1</span></footer>
+      <footer><span>© SHIO</span><span>v0.1.1</span></footer>
       <dialog ref={details} aria-labelledby="title">
         <h2 id="title">项目近况</h2>
         <p>SHIO 的第一版主页已经搭好。接下来，我们会梳理项目目标，确定第一项要实现的功能。</p>
