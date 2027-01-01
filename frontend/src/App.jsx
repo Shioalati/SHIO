@@ -124,17 +124,73 @@ function Sea() {
   )
 }
 
+const version = import.meta.env.VITE_SHIO_VERSION
+const updates = [
+  ['v0.1.3', '', '主页新增更新日志', '从页首进入更新日志，展开版本范围即可查看每次更新。'],
+  ['v0.1.2', '2027-01-01', '版本号自动更新', '每次发布前端改动，页脚都会显示对应的版本号。'],
+  ['v0.1.1', '2027-01-01', '盐晶随页面滚动', '新增「支持 SHIO 计划」。向下滚动时，首屏的盐晶会落在标题上方。'],
+  ['v0.1.1', '2026-12-31', '主页显示版本号', '页脚首次通过自动部署更新至 v0.1.1。'],
+  ['v0.1', '2026-12-31', 'SHIO 主页上线', '海盐晶体、小鱼和海浪组成了第一版主页。'],
+]
+
+// Entries are ordered newest first, with one disclosure per major version.
+const releases = new Map()
+for (const [release, date, title, summary] of updates) {
+  const major = release.split('.')[0]
+  if (!releases.has(major)) releases.set(major, new Map())
+  const group = releases.get(major)
+  if (!group.has(release)) group.set(release, [])
+  group.get(release).push({ date, title, summary })
+}
+
+function Changelog() {
+  return (
+    <section className="changelog" id="updates" aria-labelledby="updates-title">
+      <h2 id="updates-title">更新日志</h2>
+      {Array.from(releases, ([major, group]) => {
+        const versions = [...group.keys()]
+        return (
+          <details key={major}>
+            <summary>
+              <b>{versions.length > 1 ? `${versions.at(-1)} – ${versions[0]}` : versions[0]}</b>
+              <span>{versions.length} 个版本</span>
+            </summary>
+            <ol>
+              {versions.map(release => (
+                <li key={release}>
+                  <b className="release">{release}</b>
+                  <div>
+                    {group.get(release).map(({ date, title, summary }) => (
+                      <article key={title}>
+                        <h3>{title}</h3>
+                        {date ? <time dateTime={date}>{date}</time> : !version && <small>待发布</small>}
+                        <p>{summary}</p>
+                      </article>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )
+      })}
+      <a href="#home">返回顶部 ↑</a>
+    </section>
+  )
+}
+
 export default function App() {
   const details = useRef(null)
   const destination = useRef(null)
   return (
     <>
       <main>
-        <section className="hero">
+        <section className="hero" id="home">
           <Salt destination={destination} />
           <Sea />
           <header>
             <strong><img src="/favicon.svg" alt="" width="36" />SHIO</strong>
+            <a href="#updates">更新日志</a>
             <span>筹备中</span>
           </header>
           <div className="intro">
@@ -151,8 +207,9 @@ export default function App() {
           <h2 id="support-title">支持 <span>SHIO</span> 计划</h2>
           <p>在 <a href="https://github.com/Shioalati/SHIO" target="_blank" rel="noreferrer">GitHub</a> 上给项目点一颗星，<br />或把 <a href="https://www.shioalati.org/">SHIO 主页</a> 分享给朋友。</p>
         </section>
+        <Changelog />
       </main>
-      <footer><span>© SHIO</span><span>{import.meta.env.VITE_SHIO_VERSION || '本地预览'}</span></footer>
+      <footer><span>© SHIO</span><span>{version || '本地预览'}</span></footer>
       <dialog ref={details} aria-labelledby="title">
         <h2 id="title">项目近况</h2>
         <p>SHIO 的第一版主页已经搭好。接下来，我们会梳理项目目标，确定第一项要实现的功能。</p>
@@ -162,3 +219,5 @@ export default function App() {
     </>
   )
 }
+
+
