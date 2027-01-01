@@ -1,0 +1,96 @@
+name: SHIO backend
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['backend/**', '.github/workflows/backend.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: bash -n deploy.sh && bash -n setup.sh
+      - name: Simulate deployment and failed health check
+        run: |
+          set -eu
+          dir=$(mktemp -d)
+          sed "s|^cd /opt/shio-counter|cd $dir|" deploy.sh > "$dir/test.sh"
+          sudo() { return 0; }
+          curl() { test -z "${FAIL:-}" || test "$(readlink current)" = original || return 1; echo '{"count":0}'; }
+          sleep() { :; }
+          export -f sudo curl sleep
+          cd "$dir"
+          ln -s /bin/true original
+          ln -s original current
+          hash=$(printf binary | sha256sum | cut -d' ' -f1)
+          if printf binary | FAIL=1 bash test.sh "$hash"; then exit 1; fi
+          test "$(readlink current)" = original
+          printf binary | bash test.sh "$hash"
+          test "$(readlink current)" = "$hash"
+          test "$(readlink previous)" = original
+      - run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o shio-counter .
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: counter
+          path: backend/shio-counter
+          retention-days: 3
+          overwrite: true
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.SHIO_BACKEND_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: counter
+          path: build
+      - name: Deploy and verify counter
+        env:
+          HOST: ${{ secrets.SHIO_HOST }}
+          PORT: ${{ vars.SHIO_PORT || '22' }}
+          KEY: ${{ secrets.SHIO_KEY }}
+          KNOWN: ${{ secrets.SHIO_KNOWN_HOSTS }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=main&path=backend&per_page=1" --jq '.[0].sha')
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$GITHUB_SHA&path=backend&per_page=1" --jq '.[0].sha')
+          [[ -n "$latest" && "$latest" == "$current" ]] || { echo "Stale backend revision"; exit 1; }
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -f "$tmp/key" "$tmp/hosts"' EXIT
+          printf '%s\n' "$KEY" | tr -d '\r' > "$tmp/key"
+          printf '%s\n' "$KNOWN" > "$tmp/hosts"
+          hash=$(sha256sum build/shio-counter | cut -d' ' -f1)
+          ssh -T -p "$PORT" -i "$tmp/key" -o BatchMode=yes -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/hosts" \
+            "shio@$HOST" "bash -c \"\$(echo $(base64 -w0 backend/deploy.sh) | base64 -d)\" -- $hash" < build/shio-counter

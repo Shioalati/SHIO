@@ -73,3 +73,42 @@ curl -fsS https://www.shioalati.org/api/visits
 现有 Actions 仅发布前端。Go 服务更新需重新编译、上传，使用 install 替换程序后执行 sudo systemctl restart shio-visits。备份时保留数据文件。故障时查看 sudo journalctl -u shio-visits -n 30。撤销时移除新增 location、检查并重载 Nginx，再运行 sudo systemctl disable --now shio-visits。保留计数文件。
 
 本地开发在 backend 下运行 go run -buildvcs=false .，并重启前端 Vite，开发计数只保存在本地。
+
+## GitHub Actions 自动部署
+
+后端工作流与前端独立。PR 仅测试，main 上的 backend 或后端工作流变更会触发检查。仅当仓库 Actions **变量** SHIO_BACKEND_ENABLED 为 true 时，才允许 main 发布。复用原有 SHIO_HOST、SHIO_KEY、SHIO_KNOWN_HOSTS 和可选的 SHIO_PORT。
+
+### 现有 Ubuntu 服务器一次性设置
+
+仅适用于已按上文安装的 x86_64 服务。先检查 backend/setup.sh。脚本保留原程序和数据目录，将服务启动路径改为 /opt/shio-counter/current，初始指向原程序，允许 shio 管理该目录并免密码重启这一个服务。持有部署密钥者将能以计数服务身份执行代码并修改计数数据。保护好 main 分支与部署密钥。
+
+在本机仓库根目录执行 PowerShell，使用现有管理员登录方式。
+
+~~~powershell
+$server = Read-Host 'root@host'
+scp ./backend/setup.sh "${server}:/root/shio-setup.sh"
+~~~
+
+在服务器 root 终端执行以下命令。脚本只用于首次配置，已有同名配置时会停止。
+
+~~~bash
+sed -i 's/\r$//' /root/shio-setup.sh
+bash /root/shio-setup.sh
+systemctl show shio-visits -p ExecStart
+~~~
+
+确认 ExecStart 包含 /opt/shio-counter/current，再到 GitHub Settings → Secrets and variables → Actions → Variables 新建仓库变量 SHIO_BACKEND_ENABLED，值为 true。打开 Actions → SHIO backend → Run workflow，选择 main 完成首次发布。只需启用一次。服务重启时可能短暂不可用。GET /api/visits 健康检查不会加次数。部署只更新二进制，修改服务配置需要管理员另行应用。
+
+### 停止自动部署或恢复原程序
+
+先删除上述仓库变量并等待正在运行的发布结束。若要恢复原始程序，在 root 终端确认原程序仍可用后执行以下命令。保留历史二进制和计数文件。
+
+~~~bash
+test -x /usr/local/bin/shio-counter &&
+rm /etc/systemd/system/shio-visits.service.d/ci.conf /etc/sudoers.d/shio-visits &&
+systemctl daemon-reload &&
+systemctl restart shio-visits.service
+curl -fsS http://127.0.0.1:8787/api/visits
+~~~
+
+程序按 SHA256 保存在 /opt/shio-counter，current 和 previous 分别指向现版、上一版。定期清理两者之外的旧程序。自动回滚仅切换程序，不恢复数据。若部署被强制中断，请检查服务状态。
