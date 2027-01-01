@@ -1,7 +1,59 @@
-﻿import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import './App.css'
 
-function Salt() {
+function Salt({ destination }) {
+  const crystal = useRef(null)
+
+  useEffect(() => {
+    const node = crystal.current
+    const svg = node.ownerSVGElement
+    const target = destination.current
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)')
+    let frame
+
+    function update() {
+      const origin = svg.getBoundingClientRect()
+      const end = target.getBoundingClientRect()
+      const distance = Math.min(document.documentElement.scrollHeight - innerHeight,
+        target.parentElement.getBoundingClientRect().top + scrollY)
+      if (!motion.matches || distance <= 0) {
+        node.removeAttribute('transform')
+        target.removeAttribute('data-shared')
+        return
+      }
+      target.setAttribute('data-shared', '')
+      const t = Math.max(0, Math.min(1, scrollY / distance))
+      const p = t * t * (3 - 2 * t)
+      // Convert the destination into the illustration's 600-unit coordinate space.
+      const unit = origin.width / 600
+      const arc = Math.sin(Math.PI * p)
+      const x = (end.left + end.width / 2 - origin.left) / unit - 306
+      const y = (end.top + end.height / 2 - origin.top) / unit - 265
+      const scale = 1 + (end.width / (300 * unit) - 1) * p
+      const bend = Math.min(innerWidth * .27, 150) * arc / unit
+      node.setAttribute('transform',
+        `translate(${x * p + bend} ${y * p}) rotate(${arc * 28 - 13 * p}) scale(${scale})`)
+    }
+
+    function schedule() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(update)
+    }
+    update()
+    const observer = new ResizeObserver(schedule)
+    observer.observe(document.body)
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    motion.addEventListener('change', schedule)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      motion.removeEventListener('change', schedule)
+      cancelAnimationFrame(frame)
+    }
+  }, [destination])
+
   return (
     <svg className="salt" viewBox="0 0 600 560" aria-hidden="true">
       <defs>
@@ -38,7 +90,9 @@ function Salt() {
       </defs>
       <circle cx="304" cy="270" r="215" fill="url(#dots)" opacity=".24"/>
       <ellipse cx="300" cy="288" rx="286" ry="99" transform="rotate(-20 300 288)" fill="none" stroke="#a1bbff" strokeWidth="3" strokeDasharray="3 9" strokeLinecap="round"/>
-      <use href="#grain" transform="translate(306 265) rotate(13)"/>
+      <g transform="translate(306 265)">
+        <g ref={crystal}><use href="#grain" transform="rotate(13)" /></g>
+      </g>
       <use href="#grain" transform="translate(486 105) rotate(-18) scale(.27)"/>
       <use href="#grain" transform="translate(130 418) rotate(-15) scale(.34)"/>
       <use href="#fish" transform="translate(49 212) rotate(16) scale(.77)"/>
@@ -72,20 +126,31 @@ function Sea() {
 
 export default function App() {
   const details = useRef(null)
+  const destination = useRef(null)
   return (
     <>
-      <Salt />
-      <Sea />
-      <header>
-        <strong><img src="/favicon.svg" alt="" width="36" />SHIO</strong>
-        <span>筹备中</span>
-      </header>
       <main>
-        <h1>SHIO <span>计划</span></h1>
-        <p className="motto">「科学　秩序　进步」</p>
-        <button onClick={() => details.current.showModal()}>
-          项目近况 <span aria-hidden="true">↗</span>
-        </button>
+        <section className="hero">
+          <Salt destination={destination} />
+          <Sea />
+          <header>
+            <strong><img src="/favicon.svg" alt="" width="36" />SHIO</strong>
+            <span>筹备中</span>
+          </header>
+          <div className="intro">
+            <h1>SHIO <span>计划</span></h1>
+            <p className="motto">「科学　秩序　进步」</p>
+            <button onClick={() => details.current.showModal()}>
+              项目近况 <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+          <a className="more" href="#support">支持 SHIO 计划 <span aria-hidden="true">↓</span></a>
+        </section>
+        <section className="support" id="support" aria-labelledby="support-title">
+          <img ref={destination} src="/favicon.svg" alt="" width="72" height="72" />
+          <h2 id="support-title">支持 <span>SHIO</span> 计划</h2>
+          <p>在 <a href="https://github.com/Shioalati/SHIO" target="_blank" rel="noreferrer">GitHub</a> 上给项目点一颗星，<br />或把 <a href="https://www.shioalati.org/">SHIO 主页</a> 分享给朋友。</p>
+        </section>
       </main>
       <footer><span>© SHIO</span><span>v0.1.1</span></footer>
       <dialog ref={details} aria-labelledby="title">
@@ -93,7 +158,7 @@ export default function App() {
         <p>SHIO 的第一版主页已经搭好。接下来，我们会梳理项目目标，确定第一项要实现的功能。</p>
         <form method="dialog"><button>返回主页</button></form>
       </dialog>
+
     </>
   )
 }
-
