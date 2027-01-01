@@ -1,0 +1,11 @@
+visits.txt*
+shio-counter*
+counter.exe
+counter
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.db
+*.sqlite*

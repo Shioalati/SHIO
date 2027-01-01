@@ -1,0 +1,17 @@
+[Unit]
+Description=SHIO homepage view counter
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=shio-counter
+WorkingDirectory=/var/lib/shio-counter
+ExecStart=/usr/local/bin/shio-counter
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
