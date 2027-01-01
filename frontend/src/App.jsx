@@ -152,7 +152,7 @@ export default function App() {
           <p>在 <a href="https://github.com/Shioalati/SHIO" target="_blank" rel="noreferrer">GitHub</a> 上给项目点一颗星，<br />或把 <a href="https://www.shioalati.org/">SHIO 主页</a> 分享给朋友。</p>
         </section>
       </main>
-      <footer><span>© SHIO</span><span>v0.1.1</span></footer>
+      <footer><span>© SHIO</span><span>{import.meta.env.VITE_SHIO_VERSION || '本地预览'}</span></footer>
       <dialog ref={details} aria-labelledby="title">
         <h2 id="title">项目近况</h2>
         <p>SHIO 的第一版主页已经搭好。接下来，我们会梳理项目目标，确定第一项要实现的功能。</p>
