@@ -97,3 +97,17 @@ sudo -u shio test -s releases/OLD_ID/index.html &&
 sudo -u shio ln -s releases/OLD_ID rollback &&
 sudo -u shio mv -Tf rollback current
 ```
+
+## 静态主页的 404 与搜索资源
+
+当前站点只有一个 HTML 页面，更新日志和支持区使用页内锚点。发布 SEO 文件时，在 /etc/nginx/sites-available/shio 中找到提供 www.shioalati.org 静态页面的 server 块。若已有 location /，仅替换其中回退到 /index.html 的 try_files 行，避免重复定义 location。保留原有 TLS、域名跳转和 location = /api/visits 反向代理。
+
+~~~nginx
+location / {
+    try_files $uri $uri/ =404;
+}
+~~~
+
+检查没有把 404 改写成 200 的 error_page 规则。先备份现有配置，修改后执行 nginx -t && systemctl reload nginx。若未来引入前端路由，需单独处理有效路径。
+
+上线后确认 / 返回 200，/robots.txt 返回纯文本，/sitemap.xml 返回 XML，/shio-share.png 返回 PNG，/api/visits 仍返回 JSON，任意不存在的路径返回 404。若 CDN 缓存了旧的 HTML，请刷新相应 URL 的缓存。

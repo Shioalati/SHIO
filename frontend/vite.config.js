@@ -3,6 +3,7 @@ import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
+  appType: 'mpa',
   plugins: [react()],
   server: { proxy: { '/api/visits': 'http://127.0.0.1:8787' } },
 })
