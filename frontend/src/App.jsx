@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
 
 function Salt({ destination }) {
@@ -125,8 +125,30 @@ function Sea() {
 }
 
 const version = import.meta.env.VITE_SHIO_VERSION
+let visitRequest
+
+function VisitCount() {
+  const [count, setCount] = useState(null)
+  useEffect(() => {
+    // Share one request across React StrictMode's repeated effects.
+    visitRequest ??= fetch('/api/visits', {
+      method: 'POST',
+      headers: { 'X-Shio-Visit': '1' },
+      credentials: 'omit',
+      keepalive: true,
+    }).then(response => response.ok ? response.json() : null).catch(() => null)
+    visitRequest.then(data => {
+      if (Number.isSafeInteger(data?.count) && data.count > 0) setCount(data.count)
+    })
+  }, [])
+  return count === null ? null : (
+    <span className="visits">累计访问 <b>{count.toLocaleString('zh-CN')}</b> 次</span>
+  )
+}
+
 const updates = [
-  ['v0.1.3', '', '主页新增更新日志', '从页首进入更新日志，展开版本范围即可查看每次更新。'],
+  ['v0.1.4', '2027-01-01', '页脚新增累计访问次数', '每次打开或刷新主页计一次，统计从本版上线时开始。'],
+  ['v0.1.3', '2027-01-01', '主页新增更新日志', '从页首进入更新日志，展开版本范围即可查看每次更新。'],
   ['v0.1.2', '2027-01-01', '版本号自动更新', '每次发布前端改动，页脚都会显示对应的版本号。'],
   ['v0.1.1', '2027-01-01', '盐晶随页面滚动', '新增「支持 SHIO 计划」。向下滚动时，首屏的盐晶会落在标题上方。'],
   ['v0.1.1', '2026-12-31', '主页显示版本号', '页脚首次通过自动部署更新至 v0.1.1。'],
@@ -209,7 +231,11 @@ export default function App() {
         </section>
         <Changelog />
       </main>
-      <footer><span>© SHIO</span><span>{version || '本地预览'}</span></footer>
+      <footer>
+        <span>© SHIO</span>
+        <VisitCount />
+        <span>{version || '本地预览'}</span>
+      </footer>
       <dialog ref={details} aria-labelledby="title">
         <h2 id="title">项目近况</h2>
         <p>SHIO 的第一版主页已经搭好。接下来，我们会梳理项目目标，确定第一项要实现的功能。</p>
